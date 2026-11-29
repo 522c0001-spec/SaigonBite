@@ -128,10 +128,11 @@ INSERT OR IGNORE INTO Customer (customerID, fullName, email, preferredLanguage, 
 
 INSERT OR IGNORE INTO Address (addressID, customerID, street, district, city, addressType, distanceKm) VALUES
 (1, 1, '19 Nguyen Huu Tho', 'District 7', 'Ho Chi Minh City', 'Home', 2.5),
-(2, 2, '141 Nguyen Hue', 'District 1', 'Ho Chi Minh City', 'Hotel', 4.0);
+(2, 2, '141 Nguyen Hue', 'District 1', 'Ho Chi Minh City', 'Hotel', 4.0),
+(3, 1, '500 National Highway 1A', 'Binh Chanh', 'Ho Chi Minh City', 'Other', 15.0);
 
 INSERT OR IGNORE INTO Hub (hubID, name, address, district, maxCapacity, maxDeliveryKm, status) VALUES
-(1, 'SaigonBite Hub D1', '88 Le Loi', 'District 1', 2, 8.0, 'Active'),
+(1, 'SaigonBite Hub D1', '88 Le Loi', 'District 1', 5, 8.0, 'Active'),
 (2, 'SaigonBite Hub D7', '45 Nguyen Van Linh', 'District 7', 10, 10.0, 'Active'),
 (3, 'SaigonBite Hub Binh Thanh', '120 Dien Bien Phu', 'Binh Thanh', 8, 9.0, 'Active');
 
@@ -154,7 +155,7 @@ INSERT OR IGNORE INTO Voucher (code, discountType, discountValue, validFrom, val
 INSERT OR IGNORE INTO Orders (orderID, customerID, hubID, addressID, voucherCode, orderDateTime, status, subtotal, deliveryFee, discountAmount, surcharge, totalAmount, distanceKm) VALUES
 (1, 1, 1, 1, 'SAIGON10', '2026-11-28 10:15:00', 'Pending Hub Confirmation', 100000, 22500, 10000, 0, 112500, 2.5),
 (2, 2, 1, 2, NULL, '2026-11-28 10:30:00', 'Preparing', 94000, 30000, 0, 0, 124000, 4.0),
-(3, 1, 2, 1, 'WELCOME20K', '2026-11-27 12:00:00', 'Delivered', 120000, 22500, 20000, 0, 122500, 2.5);
+(3, 1, 2, 1, 'WELCOME20K', '2026-11-27 12:00:00', 'Delivered', 139000, 22500, 20000, 0, 141500, 2.5);
 
 INSERT OR IGNORE INTO OrderLine (orderLineID, orderID, itemID, quantity, unitPrice, note) VALUES
 (1, 1, 1, 1, 65000, 'No onions'),
@@ -162,12 +163,12 @@ INSERT OR IGNORE INTO OrderLine (orderLineID, orderID, itemID, quantity, unitPri
 (3, 2, 1, 1, 65000, ''),
 (4, 2, 4, 1, 29000, 'Less ice'),
 (5, 3, 3, 2, 55000, ''),
-(6, 3, 4, 1, 10000, '');
+(6, 3, 4, 1, 29000, '');
 
 INSERT OR IGNORE INTO Payment (paymentID, orderID, method, amount, status, paidAt, provider, gatewayRef) VALUES
 (1, 1, 'Online', 112500, 'Approved', '2026-11-28 10:15:05', 'MockPay', 'TXN-1001'),
 (2, 2, 'Cash', 124000, 'Pending', NULL, NULL, NULL),
-(3, 3, 'Online', 122500, 'Approved', '2026-11-27 12:00:10', 'MockPay', 'TXN-1002');
+(3, 3, 'Online', 141500, 'Approved', '2026-11-27 12:00:10', 'MockPay', 'TXN-1002');
 
 INSERT OR IGNORE INTO Delivery (deliveryID, orderID, shipperName, pickupTime, deliveredTime, result, failureReason) VALUES
 (1, 3, 'Tran Van Ship', '2026-11-27 12:20:00', '2026-11-27 12:42:00', 'Delivered', '');
