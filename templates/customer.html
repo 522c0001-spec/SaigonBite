@@ -1,10 +1,13 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h3 class="mb-0">UC1: Place an Order</h3>
-  <form method="GET" action="{{ url_for('customer_ui') }}" class="d-flex align-items-center gap-2">
-    <label class="form-label mb-0 fw-semibold">Select Hub:</label>
-    <select name="hubID" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Order Food</h1>
+    <p class="page-subtitle">Browse cloud kitchen menus and place your delivery order</p>
+  </div>
+  <form method="GET" action="{{ url_for('customer_ui') }}" class="hub-switcher">
+    <label for="hubSelect">Hub</label>
+    <select id="hubSelect" name="hubID" onchange="this.form.submit()">
       {% for h in hubs %}
         <option value="{{ h.HubID }}" {% if selected_hub and h.HubID == selected_hub.HubID %}selected{% endif %}>
           {{ h.Name }} ({{ h.District }})
@@ -14,91 +17,254 @@
   </form>
 </div>
 
-{% if selected_hub %}
-<div class="alert {% if selected_hub.IsFull(active_count) %}alert-warning{% else %}alert-info{% endif %} d-flex justify-content-between align-items-center">
-  <div>
-    <strong>{{ selected_hub.Name }}</strong> — {{ selected_hub.Address }}, {{ selected_hub.District }}
-    <small class="text-muted ms-2">(Max delivery: {{ selected_hub.MaxDeliveryKm }} km)</small>
-  </div>
-  <div>
-    Active Load: <strong>{{ active_count }} / {{ selected_hub.MaxCapacity }}</strong>
-    {% if selected_hub.IsFull(active_count) %}
-      <span class="badge bg-danger ms-2">AT CAPACITY</span>
-    {% else %}
-      <span class="badge bg-success ms-2">ACCEPTING ORDERS</span>
-    {% endif %}
-  </div>
-</div>
-{% endif %}
-
-<form method="POST" action="{{ url_for('customer_ui') }}">
+<form method="POST" action="{{ url_for('customer_ui') }}" id="orderForm">
   <input type="hidden" name="hubID" value="{{ selected_hub.HubID if selected_hub else 1 }}">
-  <div class="row g-4">
-    <div class="col-md-7">
-      <div class="card p-3">
-        <h5 class="mb-3">Available Menu</h5>
-        <table class="table align-middle">
-          <thead>
-            <tr>
-              <th>Brand</th>
-              <th>Item</th>
-              <th>Price (VND)</th>
-              <th style="width: 100px;">Qty</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for item in menu %}
-            <tr>
-              <td><span class="badge bg-secondary">{{ item.brandName }}</span></td>
-              <td>
-                <div class="fw-semibold">{{ item.nameEn }}</div>
-                <small class="text-muted">{{ item.nameVi }}</small>
-              </td>
-              <td>{{ "{:,.0f}".format(item.price) }}</td>
-              <td>
-                <input type="number" name="qty_{{ item.itemID }}" class="form-control form-control-sm" min="0" value="0">
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+
+  <div class="customer-layout">
+    <div>
+      {% if selected_hub %}
+      <div class="hub-status-strip">
+        <div class="hub-status-info">
+          <strong>{{ selected_hub.Name }}</strong> &middot; {{ selected_hub.Address }}, {{ selected_hub.District }}
+          <span>(Max delivery: {{ selected_hub.MaxDeliveryKm }} km)</span>
+        </div>
+        <div class="hub-status-load">
+          <span>Load: <strong>{{ active_count }} / {{ selected_hub.MaxCapacity }}</strong></span>
+          {% if selected_hub.IsFull(active_count) %}
+            <span class="badge badge-danger"><span class="status-dot"></span>At Capacity</span>
+          {% else %}
+            <span class="badge badge-success"><span class="status-dot"></span>Accepting Orders</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="promo-banner">
+        <div class="promo-copy">
+          <div class="promo-eyebrow">Active Vouchers</div>
+          <h2 class="promo-title">Save on Your SaigonBite Order</h2>
+          <p class="promo-sub">Click a voucher code below to apply it directly at checkout.</p>
+        </div>
+        <div class="promo-chips">
+          <button type="button" class="voucher-chip" data-voucher="SAIGON10">
+            <span class="voucher-chip-code">SAIGON10</span>
+            <span class="voucher-chip-desc">10% Off Order</span>
+          </button>
+          <button type="button" class="voucher-chip" data-voucher="WELCOME20K">
+            <span class="voucher-chip-code">WELCOME20K</span>
+            <span class="voucher-chip-desc">20,000 VND Off</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="menu-toolbar">
+        <h2 class="section-heading">Available Menu</h2>
+        <div class="search-box">
+          <svg class="search-box-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" id="menuSearchInput" class="search-input" placeholder="Search dish or brand..." autocomplete="off">
+        </div>
+      </div>
+
+      <div class="menu-grid" id="menuGrid">
+        {% for item in menu %}
+        <article class="food-card"
+                 data-search="{{ (item.nameEn ~ ' ' ~ item.nameVi ~ ' ' ~ item.brandName)|lower }}">
+          <div class="food-media">
+            <img src="/static/images/item_{{ item.itemID }}.jpg"
+                 alt="{{ item.nameEn }}"
+                 loading="lazy"
+                 onerror="this.closest('.food-media').classList.add('img-missing')">
+            <div class="food-media-fallback">
+              <span class="food-fallback-brand">{{ item.brandName }}</span>
+              <span class="food-fallback-vi">{{ item.nameVi }}</span>
+            </div>
+            <span class="food-brand-badge">{{ item.brandName }}</span>
+          </div>
+
+          <div class="food-body">
+            <div class="food-name-en">{{ item.nameEn }}</div>
+            <div class="food-name-vi">{{ item.nameVi }}</div>
+
+            <div class="food-footer">
+              <div class="food-price">
+                {{ "{:,.0f}".format(item.price) }} <span>VND</span>
+              </div>
+              <div class="qty-stepper">
+                <button type="button" class="qty-btn qty-minus" data-target="qty_{{ item.itemID }}" aria-label="Decrease quantity for {{ item.nameEn }}">&minus;</button>
+                <input type="number"
+                       id="qty_{{ item.itemID }}"
+                       name="qty_{{ item.itemID }}"
+                       class="qty-input"
+                       min="0"
+                       value="0"
+                       data-name="{{ item.nameEn }}"
+                       data-price="{{ item.price }}">
+                <button type="button" class="qty-btn qty-plus" data-target="qty_{{ item.itemID }}" aria-label="Increase quantity for {{ item.nameEn }}">+</button>
+              </div>
+            </div>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+
+      <div class="menu-empty-search" id="menuEmptySearch">
+        No dishes match your search. Try a different dish name or brand.
       </div>
     </div>
 
-    <div class="col-md-5">
-      <div class="card p-3">
-        <h5 class="mb-3">Checkout Details</h5>
-        <div class="mb-3">
-          <label class="form-label fw-semibold">Delivery Address</label>
-          <select name="addressID" class="form-select">
+    <aside class="checkout-rail">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Order Summary</h2>
+          <span class="badge badge-amber" id="cartItemCount">0 items</span>
+        </div>
+
+        <div class="cart-preview-box">
+          <div class="cart-preview-header">
+            <span>Selected Items</span>
+            <span>Line Total</span>
+          </div>
+          <div class="cart-lines" id="cartLines">
+            <div class="cart-empty-msg">No items selected yet. Use + to add dishes.</div>
+          </div>
+          <div class="cart-subtotal-row">
+            <span>Subtotal</span>
+            <span id="cartSubtotal">0 VND</span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="addressID">Delivery Address</label>
+          <select id="addressID" name="addressID" class="form-select">
             {% for a in addresses %}
               <option value="{{ a.addressID }}">{{ a.street }}, {{ a.district }} ({{ a.distanceKm }} km)</option>
             {% endfor %}
           </select>
         </div>
 
-        <div class="mb-3">
-          <label class="form-label fw-semibold">Voucher Code (Optional, Max 1)</label>
-          <input type="text" name="voucherCode" class="form-control" placeholder="e.g. SAIGON10, WELCOME20K, EXPIRED50">
+        <div class="form-group">
+          <label class="form-label" for="voucherCode">Voucher Code (Optional, Max 1)</label>
+          <input type="text" id="voucherCode" name="voucherCode" class="form-control" placeholder="e.g. SAIGON10, WELCOME20K, EXPIRED50">
         </div>
 
-        <div class="mb-3">
-          <label class="form-label fw-semibold">Payment Method</label>
-          <select name="paymentMethod" class="form-select">
+        <div class="form-group">
+          <label class="form-label" for="paymentMethod">Payment Method</label>
+          <select id="paymentMethod" name="paymentMethod" class="form-select">
             <option value="Cash">Cash on Delivery</option>
             <option value="Online">Online Payment (Mock Gateway)</option>
           </select>
         </div>
 
-        <div class="mb-3">
-          <label class="form-label fw-semibold">Mock Payment Token (Online only)</label>
-          <input type="text" name="paymentToken" class="form-control" value="MOCK-OK" placeholder="Type DECLINE to test failure">
-          <small class="text-muted">Use <code>MOCK-OK</code> for approval or <code>DECLINE</code> to simulate a failed payment.</small>
+        <div class="form-group">
+          <label class="form-label" for="paymentToken">Mock Payment Token (Online only)</label>
+          <input type="text" id="paymentToken" name="paymentToken" class="form-control" value="MOCK-OK" placeholder="Type DECLINE to test failure">
+          <span class="form-hint">Use <code>MOCK-OK</code> for approval or <code>DECLINE</code> to simulate a failed payment.</span>
         </div>
 
-        <button type="submit" class="btn btn-danger w-100 fw-semibold">Submit Order</button>
+        <button type="submit" class="btn btn-primary btn-block">Submit Order</button>
       </div>
-    </div>
+    </aside>
   </div>
 </form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  var voucherInput = document.getElementById('voucherCode');
+  var searchInput = document.getElementById('menuSearchInput');
+  var foodCards = document.querySelectorAll('.food-card');
+  var emptySearch = document.getElementById('menuEmptySearch');
+  var qtyInputs = document.querySelectorAll('.qty-input');
+  var cartLines = document.getElementById('cartLines');
+  var cartSubtotal = document.getElementById('cartSubtotal');
+  var cartItemCount = document.getElementById('cartItemCount');
+
+  function formatVnd(amount) {
+    return Math.round(amount).toLocaleString('en-US') + ' VND';
+  }
+
+  function updateCartPreview() {
+    var totalQty = 0;
+    var subtotal = 0;
+    var html = '';
+
+    qtyInputs.forEach(function (input) {
+      var qty = parseInt(input.value, 10);
+      if (isNaN(qty) || qty < 0) {
+        qty = 0;
+        input.value = 0;
+      }
+      if (qty > 0) {
+        var price = parseFloat(input.dataset.price) || 0;
+        var lineTotal = qty * price;
+        totalQty += qty;
+        subtotal += lineTotal;
+        html += '<div class="cart-line-item">' +
+                  '<span class="cart-line-name"><span class="cart-line-qty">' + qty + '&times;</span> ' + input.dataset.name + '</span>' +
+                  '<span class="cart-line-price">' + formatVnd(lineTotal) + '</span>' +
+                '</div>';
+      }
+    });
+
+    if (totalQty === 0) {
+      cartLines.innerHTML = '<div class="cart-empty-msg">No items selected yet. Use + to add dishes.</div>';
+    } else {
+      cartLines.innerHTML = html;
+    }
+
+    cartItemCount.textContent = totalQty + (totalQty === 1 ? ' item' : ' items');
+    cartSubtotal.textContent = formatVnd(subtotal);
+  }
+
+  document.querySelectorAll('.voucher-chip').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (voucherInput) {
+        voucherInput.value = btn.dataset.voucher;
+        voucherInput.focus();
+      }
+    });
+  });
+
+  document.querySelectorAll('.qty-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var input = document.getElementById(btn.dataset.target);
+      if (!input) return;
+      var current = parseInt(input.value, 10) || 0;
+      if (btn.classList.contains('qty-plus')) {
+        input.value = current + 1;
+      } else {
+        input.value = Math.max(0, current - 1);
+      }
+      updateCartPreview();
+    });
+  });
+
+  qtyInputs.forEach(function (input) {
+    input.addEventListener('input', updateCartPreview);
+    input.addEventListener('change', updateCartPreview);
+  });
+
+  if (searchInput) {
+    searchInput.addEventListener('input', function () {
+      var q = searchInput.value.trim().toLowerCase();
+      var visible = 0;
+      foodCards.forEach(function (card) {
+        var haystack = card.dataset.search || '';
+        var match = q === '' || haystack.indexOf(q) !== -1;
+        card.classList.toggle('is-hidden', !match);
+        if (match) visible += 1;
+      });
+      if (emptySearch) {
+        emptySearch.style.display = visible === 0 ? 'block' : 'none';
+      }
+    });
+  }
+
+  updateCartPreview();
+})();
+</script>
 {% endblock %}

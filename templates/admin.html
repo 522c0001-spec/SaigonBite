@@ -1,56 +1,77 @@
 {% extends "base.html" %}
 {% block content %}
-<h3 class="mb-3">UC3: Manage Hubs &amp; Kitchen Capacity</h3>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Hub Management</h1>
+    <p class="page-subtitle">Monitor cloud kitchen capacity, adjust limits, and register new hubs</p>
+  </div>
+</div>
 
-<div class="row g-4">
-  <div class="col-md-8">
-    <div class="card p-3">
-      <h5 class="mb-3">Registered Cloud Kitchen Hubs</h5>
-      <table class="table align-middle">
+<div class="split-layout">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Registered Cloud Kitchen Hubs</h2>
+      <span class="badge badge-muted">{{ hub_rows|length }} Total</span>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table">
         <thead>
           <tr>
             <th>ID</th>
             <th>Hub Name &amp; Address</th>
-            <th>Load / Cap</th>
+            <th>Load / Capacity</th>
             <th>Status</th>
-            <th>Update Capacity / Archive</th>
+            <th>Manage</th>
           </tr>
         </thead>
         <tbody>
           {% for row in hub_rows %}
           {% set h = row.hub %}
+          {% set pct = ((row.activeOrders / h.MaxCapacity) * 100)|round|int if h.MaxCapacity > 0 else 0 %}
+          {% set clamped_pct = 100 if pct > 100 else pct %}
           <tr>
-            <td>#{{ h.HubID }}</td>
+            <td class="fw-bold">#{{ h.HubID }}</td>
             <td>
-              <div class="fw-semibold">{{ h.Name }}</div>
-              <small class="text-muted">{{ h.Address }}, {{ h.District }}</small>
+              <div class="fw-bold">{{ h.Name }}</div>
+              <div class="text-muted" style="font-size: 12px;">{{ h.Address }}, {{ h.District }}</div>
+            </td>
+            <td class="capacity-cell">
+              <div class="capacity-label-row">
+                <span>{{ row.activeOrders }} / {{ h.MaxCapacity }}</span>
+                {% if row.isFull and h.Status != 'Archived' %}
+                  <span class="badge badge-danger">Full</span>
+                {% else %}
+                  <span class="text-muted">{{ clamped_pct }}%</span>
+                {% endif %}
+              </div>
+              <div class="capacity-track">
+                <div class="capacity-fill {% if row.isFull %}is-full{% elif clamped_pct >= 70 %}is-warn{% endif %}"
+                     data-width="{{ clamped_pct }}"></div>
+              </div>
             </td>
             <td>
-              <strong>{{ row.activeOrders }} / {{ h.MaxCapacity }}</strong>
-              {% if row.isFull and h.Status != 'Archived' %}
-                <span class="badge bg-danger ms-1">Full</span>
-              {% endif %}
-            </td>
-            <td>
-              <span class="badge {% if h.Status == 'Archived' %}bg-secondary{% else %}bg-success{% endif %}">
-                {{ h.Status }}
+              <span class="badge {% if h.Status == 'Archived' %}badge-muted{% else %}badge-success{% endif %}">
+                <span class="status-dot"></span>{{ h.Status }}
               </span>
             </td>
             <td>
               {% if h.Status != 'Archived' %}
-                <form method="POST" action="{{ url_for('admin_ui') }}" class="d-flex gap-1 mb-1">
-                  <input type="hidden" name="action" value="update_capacity">
-                  <input type="hidden" name="hubID" value="{{ h.HubID }}">
-                  <input type="text" name="maxCapacity" class="form-control form-control-sm" style="width: 75px;" value="{{ h.MaxCapacity }}">
-                  <button type="submit" class="btn btn-sm btn-outline-primary">Save</button>
-                </form>
-                <form method="POST" action="{{ url_for('admin_ui') }}" class="d-inline">
-                  <input type="hidden" name="action" value="archive">
-                  <input type="hidden" name="hubID" value="{{ h.HubID }}">
-                  <button type="submit" class="btn btn-sm btn-outline-danger">Archive</button>
-                </form>
+                <div class="admin-action-stack">
+                  <form method="POST" action="{{ url_for('admin_ui') }}" class="inline-cap-form">
+                    <input type="hidden" name="action" value="update_capacity">
+                    <input type="hidden" name="hubID" value="{{ h.HubID }}">
+                    <input type="text" name="maxCapacity" class="form-control form-control-sm inline-cap-input" value="{{ h.MaxCapacity }}">
+                    <button type="submit" class="btn btn-outline btn-sm">Save</button>
+                  </form>
+                  <form method="POST" action="{{ url_for('admin_ui') }}">
+                    <input type="hidden" name="action" value="archive">
+                    <input type="hidden" name="hubID" value="{{ h.HubID }}">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Archive</button>
+                  </form>
+                </div>
               {% else %}
-                <small class="text-muted">Archived</small>
+                <span class="text-muted" style="font-size: 12.5px;">Archived</span>
               {% endif %}
             </td>
           </tr>
@@ -60,30 +81,47 @@
     </div>
   </div>
 
-  <div class="col-md-4">
-    <div class="card p-3">
-      <h5 class="mb-3">Add New Hub</h5>
+  <aside>
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Add New Hub</h2>
+      </div>
       <form method="POST" action="{{ url_for('admin_ui') }}">
         <input type="hidden" name="action" value="create">
-        <div class="mb-2">
-          <label class="form-label fw-semibold">Hub Name</label>
-          <input type="text" name="name" class="form-control" placeholder="e.g. SaigonBite Hub D3" required>
+
+        <div class="form-group">
+          <label class="form-label" for="hubName">Hub Name</label>
+          <input type="text" id="hubName" name="name" class="form-control" placeholder="e.g. SaigonBite Hub D3" required>
         </div>
-        <div class="mb-2">
-          <label class="form-label fw-semibold">Address</label>
-          <input type="text" name="address" class="form-control" placeholder="e.g. 200 Vo Van Tan" required>
+
+        <div class="form-group">
+          <label class="form-label" for="hubAddress">Address</label>
+          <input type="text" id="hubAddress" name="address" class="form-control" placeholder="e.g. 200 Vo Van Tan" required>
         </div>
-        <div class="mb-2">
-          <label class="form-label fw-semibold">District</label>
-          <input type="text" name="district" class="form-control" placeholder="e.g. District 3" required>
+
+        <div class="form-group">
+          <label class="form-label" for="hubDistrict">District</label>
+          <input type="text" id="hubDistrict" name="district" class="form-control" placeholder="e.g. District 3" required>
         </div>
-        <div class="mb-3">
-          <label class="form-label fw-semibold">Max Capacity</label>
-          <input type="text" name="maxCapacity" class="form-control" placeholder="Positive integer (e.g. 15)" required>
+
+        <div class="form-group">
+          <label class="form-label" for="hubMaxCap">Max Capacity</label>
+          <input type="text" id="hubMaxCap" name="maxCapacity" class="form-control" placeholder="Positive integer (e.g. 15)" required>
         </div>
-        <button type="submit" class="btn btn-danger w-100 fw-semibold">Create Hub</button>
+
+        <button type="submit" class="btn btn-primary btn-block">Create Hub</button>
       </form>
     </div>
-  </div>
+  </aside>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  document.querySelectorAll('.capacity-fill[data-width]').forEach(function (bar) {
+    bar.style.width = bar.dataset.width + '%';
+  });
+})();
+</script>
 {% endblock %}

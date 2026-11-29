@@ -1,219 +1,482 @@
 {% extends "base.html" %}
-{% block content %}
-<h3 class="mb-3">UC4: Produce Management Reports</h3>
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+{% endblock %}
 
-<div class="card p-3 mb-4">
-  <form method="POST" action="{{ url_for('manager_ui') }}" class="row g-3 align-items-end">
-    <div class="col-md-4">
-      <label class="form-label fw-semibold">Report Type</label>
-      <select name="reportType" class="form-select">
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Analytics Dashboard</h1>
+    <p class="page-subtitle">Generate sales, hub workload, and delivery performance reports</p>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom: 22px;">
+  <form method="POST" action="{{ url_for('manager_ui') }}" class="filter-bar">
+    <div>
+      <label class="form-label" for="reportType">Report Type</label>
+      <select id="reportType" name="reportType" class="form-select">
         <option value="Sales" {% if report_type == 'Sales' %}selected{% endif %}>Sales Report</option>
         <option value="Hub Workload" {% if report_type == 'Hub Workload' %}selected{% endif %}>Hub Workload Report</option>
         <option value="Delivery Performance" {% if report_type == 'Delivery Performance' %}selected{% endif %}>Delivery Performance Report</option>
       </select>
     </div>
-    <div class="col-md-3">
-      <label class="form-label fw-semibold">Start Date</label>
-      <input type="date" name="startDate" class="form-control" value="{{ start_date }}" required>
+
+    <div>
+      <label class="form-label" for="startDate">Start Date</label>
+      <input type="date" id="startDate" name="startDate" class="form-control" value="{{ start_date }}" required>
     </div>
-    <div class="col-md-3">
-      <label class="form-label fw-semibold">End Date</label>
-      <input type="date" name="endDate" class="form-control" value="{{ end_date }}" required>
+
+    <div>
+      <label class="form-label" for="endDate">End Date</label>
+      <input type="date" id="endDate" name="endDate" class="form-control" value="{{ end_date }}" required>
     </div>
-    <div class="col-md-2">
-      <button type="submit" class="btn btn-danger w-100 fw-semibold">Generate</button>
+
+    <div>
+      <button type="submit" class="btn btn-primary btn-block">Generate</button>
     </div>
   </form>
 </div>
 
 {% if report %}
   {% if report.IsEmpty() %}
-    <div class="alert alert-secondary">
-      No records found for <strong>{{ report.ReportType }}</strong> between <strong>{{ report.StartDate }}</strong> and <strong>{{ report.EndDate }}</strong>.
+    <div class="card">
+      <div class="empty-state">
+        No records found for <strong>{{ report.ReportType }}</strong> between <strong>{{ report.StartDate }}</strong> and <strong>{{ report.EndDate }}</strong>.
+      </div>
     </div>
+  {% else %}
+    <div id="reportPayload"
+         hidden
+         data-report-type="{{ report.ReportType }}"
+         data-rows="{{ report.Rows|tojson|forceescape }}"
+         data-extra-metrics="{{ report.ExtraMetrics|tojson|forceescape }}"></div>
 
-  {% elif report.ReportType == 'Sales' %}
-    <!-- SALES REPORT -->
-    <div class="row g-3 mb-4">
-      <div class="col-md-3">
-        <div class="card p-3 text-center">
-          <small class="text-muted text-uppercase">Total Sales</small>
-          <h4 class="text-danger fw-bold mt-1">{{ "{:,.0f}".format(report.TotalSales) }} VND</h4>
+    {% if report.ReportType == 'Sales' %}
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Sales</div>
+          <div class="kpi-value is-accent">{{ "{:,.0f}".format(report.TotalSales) }} VND</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Valid Orders</div>
+          <div class="kpi-value">{{ report.ExtraMetrics.validOrders }} / {{ report.OrderCount }}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Discounts</div>
+          <div class="kpi-value is-success">-{{ "{:,.0f}".format(report.ExtraMetrics.totalDiscounts) }} VND</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Order Value</div>
+          <div class="kpi-value">{{ "{:,.0f}".format(report.ExtraMetrics.avgOrderValue) }} VND</div>
         </div>
       </div>
-      <div class="col-md-3">
-        <div class="card p-3 text-center">
-          <small class="text-muted text-uppercase">Valid Orders</small>
-          <h4 class="fw-bold mt-1">{{ report.ExtraMetrics.validOrders }} / {{ report.OrderCount }}</h4>
-        </div>
-      </div>
-      <div class="col-md-3">
-        <div class="card p-3 text-center">
-          <small class="text-muted text-uppercase">Total Discounts</small>
-          <h4 class="text-success fw-bold mt-1">-{{ "{:,.0f}".format(report.ExtraMetrics.totalDiscounts) }} VND</h4>
-        </div>
-      </div>
-      <div class="col-md-3">
-        <div class="card p-3 text-center">
-          <small class="text-muted text-uppercase">Avg Order Value</small>
-          <h4 class="fw-bold mt-1">{{ "{:,.0f}".format(report.ExtraMetrics.avgOrderValue) }} VND</h4>
-        </div>
-      </div>
-    </div>
 
-    <div class="card p-3">
-      <h5 class="mb-3">Order Revenue Breakdown ({{ report.StartDate }} to {{ report.EndDate }})</h5>
-      <table class="table table-sm align-middle">
-        <thead>
-          <tr>
-            <th>Order #</th>
-            <th>Date/Time</th>
-            <th>Hub</th>
-            <th>Status</th>
-            <th class="text-end">Subtotal</th>
-            <th class="text-end">Delivery</th>
-            <th class="text-end">Discount</th>
-            <th class="text-end">Total (VND)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for r in report.Rows %}
-          <tr>
-            <td class="fw-bold">#{{ r.orderID }}</td>
-            <td><small>{{ r.date }}</small></td>
-            <td>{{ r.hubName }}</td>
-            <td><span class="badge bg-secondary">{{ r.status }}</span></td>
-            <td class="text-end">{{ "{:,.0f}".format(r.subtotal) }}</td>
-            <td class="text-end">{{ "{:,.0f}".format(r.deliveryFee) }}</td>
-            <td class="text-end text-success">{% if r.discount > 0 %}-{{ "{:,.0f}".format(r.discount) }}{% else %}0{% endif %}</td>
-            <td class="text-end fw-semibold">{{ "{:,.0f}".format(r.total) }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+      <div class="charts-grid single-col">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Revenue (VND) per Order</h2>
+            <span class="badge badge-amber">{{ report.StartDate }} &rarr; {{ report.EndDate }}</span>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="salesRevenueChart"></canvas>
+          </div>
+        </div>
+      </div>
 
-  {% elif report.ReportType == 'Hub Workload' %}
-    <!-- HUB WORKLOAD REPORT -->
-    <div class="row g-3 mb-4">
-      <div class="col-md-4">
-        <div class="card p-3 text-center">
-          <small class="text-muted text-uppercase">Total Orders Handled</small>
-          <h4 class="fw-bold mt-1">{{ report.OrderCount }}</h4>
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Order Revenue Breakdown</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Order #</th>
+                <th>Date / Time</th>
+                <th>Hub</th>
+                <th>Status</th>
+                <th class="text-right">Subtotal</th>
+                <th class="text-right">Delivery</th>
+                <th class="text-right">Discount</th>
+                <th class="text-right">Total (VND)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in report.Rows %}
+              <tr>
+                <td class="fw-bold">#{{ r.orderID }}</td>
+                <td class="text-muted">{{ r.date }}</td>
+                <td>{{ r.hubName }}</td>
+                <td>
+                  <span class="badge {% if r.status == 'Delivered' %}badge-success{% elif r.status == 'Rejected' %}badge-danger{% else %}badge-muted{% endif %}">
+                    {{ r.status }}
+                  </span>
+                </td>
+                <td class="text-right">{{ "{:,.0f}".format(r.subtotal) }}</td>
+                <td class="text-right">{{ "{:,.0f}".format(r.deliveryFee) }}</td>
+                <td class="text-right text-success">{% if r.discount > 0 %}-{{ "{:,.0f}".format(r.discount) }}{% else %}0{% endif %}</td>
+                <td class="text-right fw-bold">{{ "{:,.0f}".format(r.total) }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
         </div>
       </div>
-      <div class="col-md-4">
-        <div class="card p-3 text-center">
-          <small class="text-muted text-uppercase">Busiest Hub</small>
-          <h5 class="text-danger fw-bold mt-1">{{ report.ExtraMetrics.busiestHub }}</h5>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="card p-3 text-center">
-          <small class="text-muted text-uppercase">Rejected Orders</small>
-          <h4 class="fw-bold mt-1">{{ report.ExtraMetrics.totalRejected }}</h4>
-        </div>
-      </div>
-    </div>
 
-    <div class="card p-3">
-      <h5 class="mb-3">Hub Utilization &amp; Capacity ({{ report.StartDate }} to {{ report.EndDate }})</h5>
-      <table class="table table-sm align-middle">
-        <thead>
-          <tr>
-            <th>Hub</th>
-            <th>District</th>
-            <th class="text-center">Orders in Range</th>
-            <th class="text-center">Rejected</th>
-            <th class="text-center">Live Load / Cap</th>
-            <th class="text-center">Live Utilization</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for r in report.Rows %}
-          <tr>
-            <td class="fw-semibold">{{ r.hubName }}</td>
-            <td>{{ r.district }}</td>
-            <td class="text-center fw-bold">{{ r.ordersInRange }}</td>
-            <td class="text-center">{{ r.rejectedCount }}</td>
-            <td class="text-center">{{ r.activeLoad }}</td>
-            <td class="text-center">
-              <span class="badge {% if r.utilization >= 100 %}bg-danger{% elif r.utilization >= 70 %}bg-warning text-dark{% else %}bg-success{% endif %}">
-                {{ r.utilization }}%
-              </span>
-            </td>
-            <td><span class="badge {% if r.status == 'Archived' %}bg-secondary{% else %}bg-success{% endif %}">{{ r.status }}</span></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    {% elif report.ReportType == 'Hub Workload' %}
+      <div class="kpi-grid cols-3">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Orders Handled</div>
+          <div class="kpi-value">{{ report.OrderCount }}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Busiest Hub</div>
+          <div class="kpi-value is-accent" style="font-size: 20px;">{{ report.ExtraMetrics.busiestHub }}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Rejected Orders</div>
+          <div class="kpi-value is-danger">{{ report.ExtraMetrics.totalRejected }}</div>
+        </div>
+      </div>
 
-  {% elif report.ReportType == 'Delivery Performance' %}
-    <!-- DELIVERY PERFORMANCE REPORT -->
-    <div class="row g-3 mb-4">
-      <div class="col-md-3">
-        <div class="card p-3 text-center">
-          <small class="text-muted text-uppercase">Avg Delivery Time</small>
-          <h4 class="text-danger fw-bold mt-1">{{ report.AvgDeliveryMinutes }} mins</h4>
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Order Share by Hub</h2>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="hubShareChart"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Live Utilization % per Hub</h2>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="hubUtilChart"></canvas>
+          </div>
         </div>
       </div>
-      <div class="col-md-3">
-        <div class="card p-3 text-center">
-          <small class="text-muted text-uppercase">Success Rate</small>
-          <h4 class="text-success fw-bold mt-1">{{ report.ExtraMetrics.successRate }}%</h4>
-        </div>
-      </div>
-      <div class="col-md-3">
-        <div class="card p-3 text-center">
-          <small class="text-muted text-uppercase">Delivered</small>
-          <h4 class="fw-bold mt-1">{{ report.ExtraMetrics.deliveredCount }}</h4>
-        </div>
-      </div>
-      <div class="col-md-3">
-        <div class="card p-3 text-center">
-          <small class="text-muted text-uppercase">Failed</small>
-          <h4 class="fw-bold mt-1">{{ report.ExtraMetrics.failedCount }}</h4>
-        </div>
-      </div>
-    </div>
 
-    <div class="card p-3">
-      <h5 class="mb-3">Delivery Log ({{ report.StartDate }} to {{ report.EndDate }})</h5>
-      <table class="table table-sm align-middle">
-        <thead>
-          <tr>
-            <th>Delivery #</th>
-            <th>Order #</th>
-            <th>Shipper</th>
-            <th>Pickup Time</th>
-            <th>Delivered Time</th>
-            <th class="text-end">Duration</th>
-            <th>Result</th>
-            <th>Failure Reason</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for r in report.Rows %}
-          <tr>
-            <td>#{{ r.deliveryID }}</td>
-            <td class="fw-bold">#{{ r.orderID }}</td>
-            <td>{{ r.shipperName }}</td>
-            <td><small>{{ r.pickupTime }}</small></td>
-            <td><small>{{ r.deliveredTime }}</small></td>
-            <td class="text-end">{{ r.duration }} mins</td>
-            <td>
-              <span class="badge {% if r.result == 'Delivered' %}bg-success{% else %}bg-danger{% endif %}">
-                {{ r.result }}
-              </span>
-            </td>
-            <td><small class="text-muted">{{ r.failureReason }}</small></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Hub Utilization &amp; Capacity ({{ report.StartDate }} to {{ report.EndDate }})</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Hub</th>
+                <th>District</th>
+                <th class="text-center">Orders in Range</th>
+                <th class="text-center">Rejected</th>
+                <th class="text-center">Live Load / Cap</th>
+                <th class="text-center">Live Utilization</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in report.Rows %}
+              <tr>
+                <td class="fw-bold">{{ r.hubName }}</td>
+                <td>{{ r.district }}</td>
+                <td class="text-center fw-bold">{{ r.ordersInRange }}</td>
+                <td class="text-center">{{ r.rejectedCount }}</td>
+                <td class="text-center">{{ r.activeLoad }}</td>
+                <td class="text-center">
+                  <span class="badge {% if r.utilization >= 100 %}badge-danger{% elif r.utilization >= 70 %}badge-amber{% else %}badge-success{% endif %}">
+                    {{ r.utilization }}%
+                  </span>
+                </td>
+                <td>
+                  <span class="badge {% if r.status == 'Archived' %}badge-muted{% else %}badge-success{% endif %}">
+                    {{ r.status }}
+                  </span>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    {% elif report.ReportType == 'Delivery Performance' %}
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Delivery Time</div>
+          <div class="kpi-value is-accent">{{ report.AvgDeliveryMinutes }} mins</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Success Rate</div>
+          <div class="kpi-value is-success">{{ report.ExtraMetrics.successRate }}%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Delivered</div>
+          <div class="kpi-value">{{ report.ExtraMetrics.deliveredCount }}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Failed</div>
+          <div class="kpi-value is-danger">{{ report.ExtraMetrics.failedCount }}</div>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Delivered vs. Failed</h2>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="deliveryOutcomeChart"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Delivery Duration (Minutes) per Order</h2>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="deliveryDurationChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Delivery Log ({{ report.StartDate }} to {{ report.EndDate }})</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Delivery #</th>
+                <th>Order #</th>
+                <th>Shipper</th>
+                <th>Pickup Time</th>
+                <th>Delivered Time</th>
+                <th class="text-right">Duration</th>
+                <th>Result</th>
+                <th>Failure Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in report.Rows %}
+              <tr>
+                <td>#{{ r.deliveryID }}</td>
+                <td class="fw-bold">#{{ r.orderID }}</td>
+                <td>{{ r.shipperName }}</td>
+                <td class="text-muted">{{ r.pickupTime }}</td>
+                <td class="text-muted">{{ r.deliveredTime }}</td>
+                <td class="text-right fw-bold">{{ r.duration }} mins</td>
+                <td>
+                  <span class="badge {% if r.result == 'Delivered' %}badge-success{% else %}badge-danger{% endif %}">
+                    {{ r.result }}
+                  </span>
+                </td>
+                <td class="text-muted">{{ r.failureReason }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endif %}
   {% endif %}
 {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  var payload = document.getElementById('reportPayload');
+  if (!payload || typeof Chart === 'undefined') return;
+
+  Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+  Chart.defaults.color = '#8C92A4';
+
+  var reportType = payload.dataset.reportType;
+  var rows = JSON.parse(payload.dataset.rows || '[]');
+  var extraMetrics = JSON.parse(payload.dataset.extraMetrics || '{}');
+
+  if (reportType === 'Sales') {
+    var salesCtx = document.getElementById('salesRevenueChart');
+    if (salesCtx) {
+      new Chart(salesCtx, {
+        type: 'bar',
+        data: {
+          labels: rows.map(function (r) { return '#' + r.orderID; }),
+          datasets: [{
+            label: 'Revenue (VND)',
+            data: rows.map(function (r) { return r.total; }),
+            backgroundColor: '#F8B602',
+            hoverBackgroundColor: '#E5A500',
+            borderRadius: 8,
+            maxBarThickness: 44
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: function (ctx) {
+                  return Math.round(ctx.parsed.y).toLocaleString('en-US') + ' VND';
+                }
+              }
+            }
+          },
+          scales: {
+            x: { grid: { display: false } },
+            y: {
+              beginAtZero: true,
+              grid: { color: '#ECEEF2' },
+              ticks: {
+                callback: function (value) {
+                  return Number(value).toLocaleString('en-US');
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+  } else if (reportType === 'Hub Workload') {
+    var shareCtx = document.getElementById('hubShareChart');
+    var utilCtx = document.getElementById('hubUtilChart');
+    var hubPalette = ['#F8B602', '#EB5757', '#27AE60', '#1E2022', '#8C92A4', '#FDE5A0'];
+
+    if (shareCtx) {
+      new Chart(shareCtx, {
+        type: 'doughnut',
+        data: {
+          labels: rows.map(function (r) { return r.hubName; }),
+          datasets: [{
+            data: rows.map(function (r) { return r.ordersInRange; }),
+            backgroundColor: rows.map(function (_, i) { return hubPalette[i % hubPalette.length]; }),
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '64%',
+          plugins: {
+            legend: { position: 'bottom' }
+          }
+        }
+      });
+    }
+
+    if (utilCtx) {
+      new Chart(utilCtx, {
+        type: 'bar',
+        data: {
+          labels: rows.map(function (r) { return r.hubName; }),
+          datasets: [{
+            label: 'Live Utilization (%)',
+            data: rows.map(function (r) { return r.utilization; }),
+            backgroundColor: rows.map(function (r) {
+              if (r.utilization >= 100) return '#EB5757';
+              if (r.utilization >= 70) return '#F8B602';
+              return '#27AE60';
+            }),
+            borderRadius: 8,
+            maxBarThickness: 28
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: function (ctx) { return ctx.parsed.x + '%'; }
+              }
+            }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              max: 100,
+              grid: { color: '#ECEEF2' },
+              ticks: {
+                callback: function (v) { return v + '%'; }
+              }
+            },
+            y: { grid: { display: false } }
+          }
+        }
+      });
+    }
+  } else if (reportType === 'Delivery Performance') {
+    var outcomeCtx = document.getElementById('deliveryOutcomeChart');
+    var durationCtx = document.getElementById('deliveryDurationChart');
+
+    if (outcomeCtx) {
+      new Chart(outcomeCtx, {
+        type: 'doughnut',
+        data: {
+          labels: ['Delivered', 'Failed'],
+          datasets: [{
+            data: [extraMetrics.deliveredCount || 0, extraMetrics.failedCount || 0],
+            backgroundColor: ['#27AE60', '#EB5757'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '64%',
+          plugins: {
+            legend: { position: 'bottom' }
+          }
+        }
+      });
+    }
+
+    if (durationCtx) {
+      new Chart(durationCtx, {
+        type: 'bar',
+        data: {
+          labels: rows.map(function (r) { return '#' + r.orderID; }),
+          datasets: [{
+            label: 'Duration (mins)',
+            data: rows.map(function (r) { return r.duration; }),
+            backgroundColor: rows.map(function (r) {
+              return r.result === 'Delivered' ? '#F8B602' : '#EB5757';
+            }),
+            borderRadius: 8,
+            maxBarThickness: 40
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: function (ctx) { return ctx.parsed.y + ' mins'; }
+              }
+            }
+          },
+          scales: {
+            x: { grid: { display: false } },
+            y: {
+              beginAtZero: true,
+              grid: { color: '#ECEEF2' },
+              ticks: {
+                callback: function (v) { return v + 'm'; }
+              }
+            }
+          }
+        }
+      });
+    }
+  }
+})();
+</script>
 {% endblock %}

@@ -1,76 +1,104 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-7">
-    <div class="card p-4">
-      <h3 class="mb-1">Review Price Summary</h3>
-      <p class="text-muted mb-3">Please confirm your order details before payment.</p>
-
-      {% if voucher_msg %}
-        <div class="alert alert-success py-2">{{ voucher_msg }}</div>
-      {% endif %}
-
-      <div class="mb-3">
-        <strong>Hub:</strong> {{ hub.Name }} ({{ hub.Address }}, {{ hub.District }})<br>
-        <strong>Deliver To:</strong> {{ address.street }}, {{ address.district }} ({{ order.DistanceKm }} km)<br>
-        <strong>Payment Method:</strong> {{ payment_method }}
+<div class="receipt-container">
+  <div class="receipt-card">
+    <div class="receipt-header">
+      <div>
+        <h1 class="page-title">Review Price Summary</h1>
+        <p class="page-subtitle">Confirm your items, delivery details, and final total before payment.</p>
       </div>
+      {% if order.VoucherCode and order.DiscountAmount > 0 %}
+        <span class="badge badge-success">{{ order.VoucherCode }} Applied</span>
+      {% endif %}
+    </div>
 
-      <table class="table table-sm align-middle">
+    {% if voucher_msg %}
+      <div class="toast toast-success" style="margin-bottom: 18px;">
+        <span>{{ voucher_msg }}</span>
+      </div>
+    {% endif %}
+
+    <div class="receipt-meta-grid">
+      <div>
+        <span class="receipt-meta-label">Cloud Kitchen Hub</span>
+        <span class="receipt-meta-value">{{ hub.Name }}</span>
+        <div class="text-muted">{{ hub.Address }}, {{ hub.District }}</div>
+      </div>
+      <div>
+        <span class="receipt-meta-label">Deliver To</span>
+        <span class="receipt-meta-value">{{ address.street }}, {{ address.district }}</span>
+        <div class="text-muted">Distance: {{ order.DistanceKm }} km</div>
+      </div>
+      <div>
+        <span class="receipt-meta-label">Payment Method</span>
+        <span class="receipt-meta-value">{{ payment_method }}</span>
+      </div>
+      <div>
+        <span class="receipt-meta-label">Voucher</span>
+        <span class="receipt-meta-value">{{ order.VoucherCode if order.VoucherCode else 'None' }}</span>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table">
         <thead>
           <tr>
             <th>Item</th>
             <th class="text-center">Qty</th>
-            <th class="text-end">Unit Price</th>
-            <th class="text-end">Line Total</th>
+            <th class="text-right">Unit Price</th>
+            <th class="text-right">Line Total</th>
           </tr>
         </thead>
         <tbody>
           {% for line in order.Lines %}
           <tr>
-            <td>{{ line.ItemName }}</td>
+            <td class="fw-bold">{{ line.ItemName }}</td>
             <td class="text-center">{{ line.Quantity }}</td>
-            <td class="text-end">{{ "{:,.0f}".format(line.UnitPrice) }} VND</td>
-            <td class="text-end">{{ "{:,.0f}".format(line.LineTotal()) }} VND</td>
+            <td class="text-right">{{ "{:,.0f}".format(line.UnitPrice) }} VND</td>
+            <td class="text-right fw-bold">{{ "{:,.0f}".format(line.LineTotal()) }} VND</td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
+    </div>
 
-      <hr>
-      <div class="d-flex justify-content-between mb-1">
-        <span>Subtotal</span>
-        <span>{{ "{:,.0f}".format(order.Subtotal) }} VND</span>
+    <div class="receipt-totals">
+      <div class="receipt-row">
+        <span class="text-muted">Subtotal</span>
+        <span class="fw-bold">{{ "{:,.0f}".format(order.Subtotal) }} VND</span>
       </div>
-      <div class="d-flex justify-content-between mb-1">
-        <span>Delivery Fee ({{ order.DistanceKm }} km)</span>
-        <span>{{ "{:,.0f}".format(order.DeliveryFee) }} VND</span>
+      <div class="receipt-row">
+        <span class="text-muted">Delivery Fee ({{ order.DistanceKm }} km)</span>
+        <span class="fw-bold">{{ "{:,.0f}".format(order.DeliveryFee) }} VND</span>
       </div>
       {% if order.DiscountAmount > 0 %}
-      <div class="d-flex justify-content-between mb-1 text-success">
+      <div class="receipt-row is-discount">
         <span>Voucher Discount ({{ order.VoucherCode }})</span>
         <span>-{{ "{:,.0f}".format(order.DiscountAmount) }} VND</span>
       </div>
       {% endif %}
-      <div class="d-flex justify-content-between fw-bold fs-5 mt-2 pt-2 border-top">
+      <div class="receipt-row is-grand">
         <span>Final Total</span>
-        <span class="text-danger">{{ "{:,.0f}".format(order.TotalAmount) }} VND</span>
+        <span class="grand-amount">{{ "{:,.0f}".format(order.TotalAmount) }} VND</span>
       </div>
-
-      <form method="POST" action="{{ url_for('customer_confirm') }}" class="mt-4 d-flex gap-2" onsubmit="this.querySelector('button[type=submit]').disabled=true">
-        <input type="hidden" name="hubID" value="{{ hub.HubID }}">
-        <input type="hidden" name="addressID" value="{{ address.addressID }}">
-        <input type="hidden" name="voucherCode" value="{{ voucher_code }}">
-        <input type="hidden" name="paymentMethod" value="{{ payment_method }}">
-        <input type="hidden" name="paymentToken" value="{{ payment_token }}">
-        {% for line in order.Lines %}
-          <input type="hidden" name="qty_{{ line.ItemID }}" value="{{ line.Quantity }}">
-        {% endfor %}
-
-        <a href="{{ url_for('customer_ui', hubID=hub.HubID) }}" class="btn btn-outline-secondary w-50">Back &amp; Edit</a>
-        <button type="submit" class="btn btn-danger w-50 fw-semibold">Confirm &amp; Pay</button>
-      </form>
     </div>
+
+    <form method="POST"
+          action="{{ url_for('customer_confirm') }}"
+          class="receipt-actions"
+          onsubmit="var btn=this.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Confirming...';">
+      <input type="hidden" name="hubID" value="{{ hub.HubID }}">
+      <input type="hidden" name="addressID" value="{{ address.addressID }}">
+      <input type="hidden" name="voucherCode" value="{{ voucher_code }}">
+      <input type="hidden" name="paymentMethod" value="{{ payment_method }}">
+      <input type="hidden" name="paymentToken" value="{{ payment_token }}">
+      {% for line in order.Lines %}
+        <input type="hidden" name="qty_{{ line.ItemID }}" value="{{ line.Quantity }}">
+      {% endfor %}
+
+      <a href="{{ url_for('customer_ui', hubID=hub.HubID) }}" class="btn btn-outline">Back &amp; Edit</a>
+      <button type="submit" class="btn btn-primary">Confirm &amp; Pay</button>
+    </form>
   </div>
 </div>
 {% endblock %}
