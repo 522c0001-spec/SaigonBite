@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h3 class="mb-0">UC1: Place an Order</h3>
+  <form method="GET" action="{{ url_for('customer_ui') }}" class="d-flex align-items-center gap-2">
+    <label class="form-label mb-0 fw-semibold">Select Hub:</label>
+    <select name="hubID" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
+      {% for h in hubs %}
+        <option value="{{ h.HubID }}" {% if selected_hub and h.HubID == selected_hub.HubID %}selected{% endif %}>
+          {{ h.Name }} ({{ h.District }})
+        </option>
+      {% endfor %}
+    </select>
+  </form>
+</div>
+
+{% if selected_hub %}
+<div class="alert {% if active_count >= selected_hub.MaxCapacity %}alert-warning{% else %}alert-info{% endif %} d-flex justify-content-between align-items-center">
+  <div>
+    <strong>{{ selected_hub.Name }}</strong> — {{ selected_hub.Address }}, {{ selected_hub.District }}
+  </div>
+  <div>
+    Active Load: <strong>{{ active_count }} / {{ selected_hub.MaxCapacity }}</strong>
+    {% if active_count >= selected_hub.MaxCapacity %}
+      <span class="badge bg-danger ms-2">AT CAPACITY</span>
+    {% else %}
+      <span class="badge bg-success ms-2">ACCEPTING ORDERS</span>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<form method="POST" action="{{ url_for('customer_ui') }}">
+  <input type="hidden" name="hubID" value="{{ selected_hub.HubID if selected_hub else 1 }}">
+  <div class="row g-4">
+    <div class="col-md-7">
+      <div class="card p-3">
+        <h5 class="mb-3">Available Menu</h5>
+        <table class="table align-middle">
+          <thead>
+            <tr>
+              <th>Brand</th>
+              <th>Item</th>
+              <th>Price (VND)</th>
+              <th style="width: 100px;">Qty</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in menu %}
+            <tr>
+              <td><span class="badge bg-secondary">{{ item.brandName }}</span></td>
+              <td>
+                <div class="fw-semibold">{{ item.nameEn }}</div>
+                <small class="text-muted">{{ item.nameVi }}</small>
+              </td>
+              <td>{{ "{:,.0f}".format(item.price) }}</td>
+              <td>
+                <input type="number" name="qty_{{ item.itemID }}" class="form-control form-control-sm" min="0" value="0">
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="col-md-5">
+      <div class="card p-3">
+        <h5 class="mb-3">Checkout Details</h5>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Delivery Address</label>
+          <select name="addressID" class="form-select">
+            {% for a in addresses %}
+              <option value="{{ a.addressID }}">{{ a.street }}, {{ a.district }} ({{ a.distanceKm }} km)</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Voucher Code (Optional, Max 1)</label>
+          <input type="text" name="voucherCode" class="form-control" placeholder="e.g. SAIGON10, WELCOME20K, EXPIRED50">
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Payment Method</label>
+          <select name="paymentMethod" class="form-select">
+            <option value="Cash">Cash on Delivery</option>
+            <option value="Online">Online Payment (Mock Gateway)</option>
+          </select>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Mock Payment Token (Online only)</label>
+          <input type="text" name="paymentToken" class="form-control" value="MOCK-OK" placeholder="Type DECLINE to test failure">
+          <small class="text-muted">Use <code>MOCK-OK</code> for approval or <code>DECLINE</code> to simulate a failed payment.</small>
+        </div>
+
+        <button type="submit" class="btn btn-danger w-100 fw-semibold">Submit Order</button>
+      </div>
+    </div>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h3 class="mb-0">UC2: Kitchen Order Queue</h3>
+  <form method="GET" action="{{ url_for('kitchen_ui') }}" class="d-flex align-items-center gap-2">
+    <label class="form-label mb-0 fw-semibold">Hub:</label>
+    <select name="hubID" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
+      {% for h in hubs %}
+        <option value="{{ h.HubID }}" {% if h.HubID == selected_hub_id %}selected{% endif %}>
+          {{ h.Name }}
+        </option>
+      {% endfor %}
+    </select>
+  </form>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-8">
+    <div class="card p-3">
+      <h5 class="mb-3">Active Orders (Pending / Preparing)</h5>
+      {% if orders %}
+        <table class="table align-middle">
+          <thead>
+            <tr>
+              <th>Order #</th>
+              <th>Time</th>
+              <th>Total (VND)</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for o in orders %}
+            <tr>
+              <td class="fw-bold">#{{ o.OrderID }}</td>
+              <td><small>{{ o.OrderDateTime }}</small></td>
+              <td>{{ "{:,.0f}".format(o.TotalAmount) }}</td>
+              <td>
+                <span class="badge {% if o.Status == 'Preparing' %}bg-primary{% else %}bg-warning text-dark{% endif %}">
+                  {{ o.Status }}
+                </span>
+              </td>
+              <td>
+                {% if o.Status == 'Pending Hub Confirmation' %}
+                  <form method="POST" action="{{ url_for('kitchen_ui') }}" class="d-inline">
+                    <input type="hidden" name="hubID" value="{{ selected_hub_id }}">
+                    <input type="hidden" name="orderID" value="{{ o.OrderID }}">
+                    <input type="hidden" name="action" value="confirm">
+                    <button type="submit" class="btn btn-sm btn-success">Confirm (Preparing)</button>
+                  </form>
+                  <form method="POST" action="{{ url_for('kitchen_ui') }}" class="d-flex gap-1 mt-2">
+                    <input type="hidden" name="hubID" value="{{ selected_hub_id }}">
+                    <input type="hidden" name="orderID" value="{{ o.OrderID }}">
+                    <input type="hidden" name="action" value="reject">
+                    <input type="text" name="reason" class="form-control form-control-sm" placeholder="Missing ingredient..." required>
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Reject</button>
+                  </form>
+                {% elif o.Status == 'Preparing' %}
+                  <form method="POST" action="{{ url_for('kitchen_ui') }}" class="d-inline">
+                    <input type="hidden" name="hubID" value="{{ selected_hub_id }}">
+                    <input type="hidden" name="orderID" value="{{ o.OrderID }}">
+                    <input type="hidden" name="action" value="ready">
+                    <button type="submit" class="btn btn-sm btn-primary">Mark Ready &amp; Notify Shipper</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="text-muted mb-0">No active orders in this hub.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="card p-3">
+      <h5 class="mb-3">Notification Log</h5>
+      {% if notifications %}
+        <ul class="list-group list-group-flush">
+          {% for n in notifications %}
+            <li class="list-group-item px-0">
+              <small class="text-muted d-block">{{ n.time }}</small>
+              <span class="small">{{ n.message }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-muted small mb-0">No notifications sent yet. Mark an order Ready or Reject one to trigger alerts.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block content %}
+<h3 class="mb-3">UC3: Manage Hubs &amp; Kitchen Capacity</h3>
+
+<div class="row g-4">
+  <div class="col-md-8">
+    <div class="card p-3">
+      <h5 class="mb-3">Registered Cloud Kitchen Hubs</h5>
+      <table class="table align-middle">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Hub Name &amp; Address</th>
+            <th>Load / Cap</th>
+            <th>Status</th>
+            <th>Update Capacity / Archive</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in hub_rows %}
+          {% set h = row.hub %}
+          <tr>
+            <td>#{{ h.HubID }}</td>
+            <td>
+              <div class="fw-semibold">{{ h.Name }}</div>
+              <small class="text-muted">{{ h.Address }}, {{ h.District }}</small>
+            </td>
+            <td>
+              <strong>{{ row.activeOrders }} / {{ h.MaxCapacity }}</strong>
+              {% if row.isFull and h.Status != 'Archived' %}
+                <span class="badge bg-danger ms-1">Full</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge {% if h.Status == 'Archived' %}bg-secondary{% else %}bg-success{% endif %}">
+                {{ h.Status }}
+              </span>
+            </td>
+            <td>
+              {% if h.Status != 'Archived' %}
+                <form method="POST" action="{{ url_for('admin_ui') }}" class="d-flex gap-1 mb-1">
+                  <input type="hidden" name="action" value="update_capacity">
+                  <input type="hidden" name="hubID" value="{{ h.HubID }}">
+                  <input type="text" name="maxCapacity" class="form-control form-control-sm" style="width: 75px;" value="{{ h.MaxCapacity }}">
+                  <button type="submit" class="btn btn-sm btn-outline-primary">Save</button>
+                </form>
+                <form method="POST" action="{{ url_for('admin_ui') }}" class="d-inline">
+                  <input type="hidden" name="action" value="archive">
+                  <input type="hidden" name="hubID" value="{{ h.HubID }}">
+                  <button type="submit" class="btn btn-sm btn-outline-danger">Archive</button>
+                </form>
+              {% else %}
+                <small class="text-muted">Archived</small>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="card p-3">
+      <h5 class="mb-3">Add New Hub</h5>
+      <form method="POST" action="{{ url_for('admin_ui') }}">
+        <input type="hidden" name="action" value="create">
+        <div class="mb-2">
+          <label class="form-label fw-semibold">Hub Name</label>
+          <input type="text" name="name" class="form-control" placeholder="e.g. SaigonBite Hub D3" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label fw-semibold">Address</label>
+          <input type="text" name="address" class="form-control" placeholder="e.g. 200 Vo Van Tan" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label fw-semibold">District</label>
+          <input type="text" name="district" class="form-control" placeholder="e.g. District 3" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Max Capacity</label>
+          <input type="text" name="maxCapacity" class="form-control" placeholder="Positive integer (e.g. 15)" required>
+        </div>
+        <button type="submit" class="btn btn-danger w-100 fw-semibold">Create Hub</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

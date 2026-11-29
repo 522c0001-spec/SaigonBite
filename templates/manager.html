@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block content %}
+<h3 class="mb-3">UC4: Produce Management Reports</h3>
+
+<div class="card p-3 mb-4">
+  <form method="POST" action="{{ url_for('manager_ui') }}" class="row g-3 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label fw-semibold">Report Type</label>
+      <select name="reportType" class="form-select">
+        <option value="Sales" {% if report_type == 'Sales' %}selected{% endif %}>Sales Report</option>
+        <option value="Hub Workload" {% if report_type == 'Hub Workload' %}selected{% endif %}>Hub Workload Report</option>
+        <option value="Delivery Performance" {% if report_type == 'Delivery Performance' %}selected{% endif %}>Delivery Performance Report</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label fw-semibold">Start Date</label>
+      <input type="date" name="startDate" class="form-control" value="{{ start_date }}" required>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label fw-semibold">End Date</label>
+      <input type="date" name="endDate" class="form-control" value="{{ end_date }}" required>
+    </div>
+    <div class="col-md-2">
+      <button type="submit" class="btn btn-danger w-100 fw-semibold">Generate</button>
+    </div>
+  </form>
+</div>
+
+{% if report %}
+  {% if report.IsEmpty() %}
+    <div class="alert alert-secondary">
+      No records found for <strong>{{ report.ReportType }}</strong> between <strong>{{ report.StartDate }}</strong> and <strong>{{ report.EndDate }}</strong>.
+    </div>
+
+  {% elif report.ReportType == 'Sales' %}
+    <!-- SALES REPORT -->
+    <div class="row g-3 mb-4">
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <small class="text-muted text-uppercase">Total Sales</small>
+          <h4 class="text-danger fw-bold mt-1">{{ "{:,.0f}".format(report.TotalSales) }} VND</h4>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <small class="text-muted text-uppercase">Valid Orders</small>
+          <h4 class="fw-bold mt-1">{{ report.ExtraMetrics.validOrders }} / {{ report.OrderCount }}</h4>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <small class="text-muted text-uppercase">Total Discounts</small>
+          <h4 class="text-success fw-bold mt-1">-{{ "{:,.0f}".format(report.ExtraMetrics.totalDiscounts) }} VND</h4>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <small class="text-muted text-uppercase">Avg Order Value</small>
+          <h4 class="fw-bold mt-1">{{ "{:,.0f}".format(report.ExtraMetrics.avgOrderValue) }} VND</h4>
+        </div>
+      </div>
+    </div>
+
+    <div class="card p-3">
+      <h5 class="mb-3">Order Revenue Breakdown ({{ report.StartDate }} to {{ report.EndDate }})</h5>
+      <table class="table table-sm align-middle">
+        <thead>
+          <tr>
+            <th>Order #</th>
+            <th>Date/Time</th>
+            <th>Hub</th>
+            <th>Status</th>
+            <th class="text-end">Subtotal</th>
+            <th class="text-end">Delivery</th>
+            <th class="text-end">Discount</th>
+            <th class="text-end">Total (VND)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in report.Rows %}
+          <tr>
+            <td class="fw-bold">#{{ r.orderID }}</td>
+            <td><small>{{ r.date }}</small></td>
+            <td>{{ r.hubName }}</td>
+            <td><span class="badge bg-secondary">{{ r.status }}</span></td>
+            <td class="text-end">{{ "{:,.0f}".format(r.subtotal) }}</td>
+            <td class="text-end">{{ "{:,.0f}".format(r.deliveryFee) }}</td>
+            <td class="text-end text-success">{% if r.discount > 0 %}-{{ "{:,.0f}".format(r.discount) }}{% else %}0{% endif %}</td>
+            <td class="text-end fw-semibold">{{ "{:,.0f}".format(r.total) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+  {% elif report.ReportType == 'Hub Workload' %}
+    <!-- HUB WORKLOAD REPORT -->
+    <div class="row g-3 mb-4">
+      <div class="col-md-4">
+        <div class="card p-3 text-center">
+          <small class="text-muted text-uppercase">Total Orders Handled</small>
+          <h4 class="fw-bold mt-1">{{ report.OrderCount }}</h4>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card p-3 text-center">
+          <small class="text-muted text-uppercase">Busiest Hub</small>
+          <h5 class="text-danger fw-bold mt-1">{{ report.ExtraMetrics.busiestHub }}</h5>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card p-3 text-center">
+          <small class="text-muted text-uppercase">Rejected Orders</small>
+          <h4 class="fw-bold mt-1">{{ report.ExtraMetrics.totalRejected }}</h4>
+        </div>
+      </div>
+    </div>
+
+    <div class="card p-3">
+      <h5 class="mb-3">Hub Utilization &amp; Capacity ({{ report.StartDate }} to {{ report.EndDate }})</h5>
+      <table class="table table-sm align-middle">
+        <thead>
+          <tr>
+            <th>Hub</th>
+            <th>District</th>
+            <th class="text-center">Orders in Range</th>
+            <th class="text-center">Rejected</th>
+            <th class="text-center">Live Load / Cap</th>
+            <th class="text-center">Live Utilization</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in report.Rows %}
+          <tr>
+            <td class="fw-semibold">{{ r.hubName }}</td>
+            <td>{{ r.district }}</td>
+            <td class="text-center fw-bold">{{ r.ordersInRange }}</td>
+            <td class="text-center">{{ r.rejectedCount }}</td>
+            <td class="text-center">{{ r.activeLoad }}</td>
+            <td class="text-center">
+              <span class="badge {% if r.utilization >= 100 %}bg-danger{% elif r.utilization >= 70 %}bg-warning text-dark{% else %}bg-success{% endif %}">
+                {{ r.utilization }}%
+              </span>
+            </td>
+            <td><span class="badge {% if r.status == 'Archived' %}bg-secondary{% else %}bg-success{% endif %}">{{ r.status }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+  {% elif report.ReportType == 'Delivery Performance' %}
+    <!-- DELIVERY PERFORMANCE REPORT -->
+    <div class="row g-3 mb-4">
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <small class="text-muted text-uppercase">Avg Delivery Time</small>
+          <h4 class="text-danger fw-bold mt-1">{{ report.AvgDeliveryMinutes }} mins</h4>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <small class="text-muted text-uppercase">Success Rate</small>
+          <h4 class="text-success fw-bold mt-1">{{ report.ExtraMetrics.successRate }}%</h4>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <small class="text-muted text-uppercase">Delivered</small>
+          <h4 class="fw-bold mt-1">{{ report.ExtraMetrics.deliveredCount }}</h4>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <small class="text-muted text-uppercase">Failed</small>
+          <h4 class="fw-bold mt-1">{{ report.ExtraMetrics.failedCount }}</h4>
+        </div>
+      </div>
+    </div>
+
+    <div class="card p-3">
+      <h5 class="mb-3">Delivery Log ({{ report.StartDate }} to {{ report.EndDate }})</h5>
+      <table class="table table-sm align-middle">
+        <thead>
+          <tr>
+            <th>Delivery #</th>
+            <th>Order #</th>
+            <th>Shipper</th>
+            <th>Pickup Time</th>
+            <th>Delivered Time</th>
+            <th class="text-end">Duration</th>
+            <th>Result</th>
+            <th>Failure Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in report.Rows %}
+          <tr>
+            <td>#{{ r.deliveryID }}</td>
+            <td class="fw-bold">#{{ r.orderID }}</td>
+            <td>{{ r.shipperName }}</td>
+            <td><small>{{ r.pickupTime }}</small></td>
+            <td><small>{{ r.deliveredTime }}</small></td>
+            <td class="text-end">{{ r.duration }} mins</td>
+            <td>
+              <span class="badge {% if r.result == 'Delivered' %}bg-success{% else %}bg-danger{% endif %}">
+                {{ r.result }}
+              </span>
+            </td>
+            <td><small class="text-muted">{{ r.failureReason }}</small></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endif %}
+{% endblock %}
