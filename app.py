@@ -4,20 +4,26 @@ Author: 522C0001 - Bui Vu Duy Khang (Team 10)
 """
 from flask import Flask, flash, redirect, render_template, request, url_for
 from dao.database import init_db
-from dao.daos import HubDAO
 from domain.models import OrderLine
 from controllers.services import NotificationService
 from controllers.controllers import HubController, OrderController, ReportController
 
 app = Flask(__name__)
 app.secret_key = "saigonbite-ofdh-team10-secret"
+
 init_db()
 
 notification_service = NotificationService()
 order_controller = OrderController(notification_service)
 hub_controller = HubController()
 report_controller = ReportController()
-hub_dao = HubDAO()
+
+
+def parse_qty(raw_value: str) -> int:
+    try:
+        return max(0, int(float(raw_value or 0)))
+    except (ValueError, TypeError):
+        return 0
 
 
 @app.route("/")
@@ -26,10 +32,10 @@ def index():
 
 @app.route("/customer", methods=["GET", "POST"])
 def customer_ui():
-    hubs = [h for h in hub_dao.GetAllHubs() if h.Status != "Archived"]
+    hubs = order_controller.GetActiveHubs()
     selected_hub_id = int(request.values.get("hubID", hubs[0].HubID if hubs else 1))
-    menu = hub_dao.GetAvailableMenu(selected_hub_id)
-    addresses = hub_dao.GetAddresses(customerID=1)
+    menu = order_controller.GetMenu(selected_hub_id)
+    addresses = order_controller.GetAddresses(1)
 
     if request.method == "POST":
         address_id = int(request.form.get("addressID", 1))
@@ -39,7 +45,7 @@ def customer_ui():
 
         cart = []
         for item in menu:
-            qty = int(request.form.get(f"qty_{item['itemID']}", 0) or 0)
+            qty = parse_qty(request.form.get(f"qty_{item['itemID']}"))
             if qty > 0:
                 cart.append(
                     OrderLine(
@@ -61,7 +67,7 @@ def customer_ui():
             flash(msg, "danger")
             return redirect(url_for("customer_ui", hubID=selected_hub_id))
 
-        selected_hub = hub_dao.GetHub(selected_hub_id)
+        selected_hub = order_controller.GetHub(selected_hub_id)
         addr = next((a for a in addresses if a["addressID"] == address_id), None)
         return render_template(
             "price_summary.html",
@@ -74,8 +80,8 @@ def customer_ui():
             payment_token=payment_token,
         )
 
-    active_count = hub_dao.CountActiveOrders(selected_hub_id)
-    selected_hub = hub_dao.GetHub(selected_hub_id)
+    active_count = order_controller.GetActiveOrderCount(selected_hub_id)
+    selected_hub = order_controller.GetHub(selected_hub_id)
     return render_template(
         "customer.html",
         hubs=hubs,
@@ -94,10 +100,10 @@ def customer_confirm():
     method = request.form.get("paymentMethod", "Cash")
     payment_token = request.form.get("paymentToken", "MOCK-OK")
 
-    menu = hub_dao.GetAvailableMenu(selected_hub_id)
+    menu = order_controller.GetMenu(selected_hub_id)
     cart = []
     for item in menu:
-        qty = int(request.form.get(f"qty_{item['itemID']}", 0) or 0)
+        qty = parse_qty(request.form.get(f"qty_{item['itemID']}"))
         if qty > 0:
             cart.append(
                 OrderLine(
@@ -122,7 +128,7 @@ def customer_confirm():
 
 @app.route("/kitchen", methods=["GET", "POST"])
 def kitchen_ui():
-    hubs = [h for h in hub_dao.GetAllHubs() if h.Status != "Archived"]
+    hubs = order_controller.GetActiveHubs()
     selected_hub_id = int(request.values.get("hubID", hubs[0].HubID if hubs else 1))
 
     if request.method == "POST":
