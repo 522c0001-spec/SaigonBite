@@ -15,13 +15,14 @@
 </div>
 
 {% if selected_hub %}
-<div class="alert {% if active_count >= selected_hub.MaxCapacity %}alert-warning{% else %}alert-info{% endif %} d-flex justify-content-between align-items-center">
+<div class="alert {% if selected_hub.IsFull(active_count) %}alert-warning{% else %}alert-info{% endif %} d-flex justify-content-between align-items-center">
   <div>
     <strong>{{ selected_hub.Name }}</strong> — {{ selected_hub.Address }}, {{ selected_hub.District }}
+    <small class="text-muted ms-2">(Max delivery: {{ selected_hub.MaxDeliveryKm }} km)</small>
   </div>
   <div>
     Active Load: <strong>{{ active_count }} / {{ selected_hub.MaxCapacity }}</strong>
-    {% if active_count >= selected_hub.MaxCapacity %}
+    {% if selected_hub.IsFull(active_count) %}
       <span class="badge bg-danger ms-2">AT CAPACITY</span>
     {% else %}
       <span class="badge bg-success ms-2">ACCEPTING ORDERS</span>
