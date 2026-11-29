@@ -19,6 +19,13 @@ class HubDAO:
             (hub.Name, hub.Address, hub.District, hub.MaxCapacity, hub.MaxDeliveryKm, hub.Status),
         )
         hub_id = cur.lastrowid
+        cur.execute(
+            """
+            INSERT INTO HubMenuItem (hubID, itemID, isAvailable)
+            SELECT ?, itemID, 1 FROM MenuItem
+            """,
+            (hub_id,),
+        )
         conn.commit()
         conn.close()
         return hub_id
@@ -183,6 +190,29 @@ class OrderDAO:
         conn.close()
         return order_id
 
+    def GetOrderLines(self, orderID: int) -> List[OrderLine]:
+        conn = get_connection()
+        rows = conn.execute(
+            """
+            SELECT l.itemID, l.quantity, l.unitPrice, l.note, m.nameEn
+            FROM OrderLine l
+            JOIN MenuItem m ON m.itemID = l.itemID
+            WHERE l.orderID = ?
+            """,
+            (orderID,),
+        ).fetchall()
+        conn.close()
+        return [
+            OrderLine(
+                ItemID=r["itemID"],
+                Quantity=r["quantity"],
+                UnitPrice=r["unitPrice"],
+                ItemName=r["nameEn"],
+                Note=r["note"],
+            )
+            for r in rows
+        ]
+
     def GetOrdersByHubAndStatus(self, hubID: int, statuses: List[str]) -> List[Order]:
         conn = get_connection()
         placeholders = ",".join("?" for _ in statuses)
@@ -191,7 +221,10 @@ class OrderDAO:
             [hubID] + statuses,
         ).fetchall()
         conn.close()
-        return [self._row_to_order(r) for r in rows]
+        orders = [self._row_to_order(r) for r in rows]
+        for o in orders:
+            o.Lines = self.GetOrderLines(o.OrderID)
+        return orders
 
     def GetOrderByID(self, orderID: int) -> Optional[Order]:
         conn = get_connection()

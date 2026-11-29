@@ -32,7 +32,14 @@
           <tbody>
             {% for o in orders %}
             <tr>
-              <td class="fw-bold">#{{ o.OrderID }}</td>
+              <td class="fw-bold">
+                #{{ o.OrderID }}
+                <ul class="small fw-normal mb-0 ps-3 mt-1">
+                  {% for l in o.Lines %}
+                    <li>{{ l.Quantity }} &times; {{ l.ItemName }}{% if l.Note %} <em class="text-muted">({{ l.Note }})</em>{% endif %}</li>
+                  {% endfor %}
+                </ul>
+              </td>
               <td><small>{{ o.OrderDateTime }}</small></td>
               <td>{{ "{:,.0f}".format(o.TotalAmount) }}</td>
               <td>
