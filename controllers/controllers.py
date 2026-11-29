@@ -17,14 +17,35 @@ class OrderController:
         self.payment_client = PaymentGatewayClient()
         self.notification_service = notification_service
 
-    def CheckHubCapacity(self, hubID: int) -> Tuple[bool, List[Hub]]:
+    def GetActiveHubs(self) -> List[Hub]:
+        return [h for h in self.hub_dao.GetAllHubs() if h.Status != "Archived"]
+
+    def GetHub(self, hubID: int) -> Optional[Hub]:
+        return self.hub_dao.GetHub(hubID)
+
+    def GetMenu(self, hubID: int) -> List[Dict]:
+        return self.hub_dao.GetAvailableMenu(hubID)
+
+    def GetAddresses(self, customerID: int) -> List[Dict]:
+        return self.hub_dao.GetAddresses(customerID)
+
+    def GetActiveOrderCount(self, hubID: int) -> int:
+        return self.hub_dao.CountActiveOrders(hubID)
+
+    def CheckHubCapacity(self, hubID: int) -> Tuple[bool, str, List[Hub]]:
         hub = self.hub_dao.GetHub(hubID)
         if not hub or hub.Status == "Archived":
-            return False, self._get_alternative_hubs(hubID)
+            alts = self._get_alternative_hubs(hubID)
+            alt_names = ", ".join(h.Name for h in alts) if alts else "No other hubs available"
+            return False, f"Selected hub is archived or unavailable. Please choose another hub: {alt_names}.", alts
+
         active_count = self.hub_dao.CountActiveOrders(hubID)
         if hub.IsFull(active_count):
-            return False, self._get_alternative_hubs(hubID)
-        return True, []
+            alts = self._get_alternative_hubs(hubID)
+            alt_names = ", ".join(h.Name for h in alts) if alts else "No other hubs available"
+            return False, f"Selected hub is at max capacity. Please choose another hub: {alt_names}.", alts
+
+        return True, "", []
 
     def _get_alternative_hubs(self, exclude_hub_id: int) -> List[Hub]:
         alternatives = []
@@ -49,27 +70,32 @@ class OrderController:
     def VerifyPayment(self, amount: float, token: str) -> bool:
         return self.payment_client.Authorize(amount, token)
 
-    def SubmitOrder(
+    def PreviewOrder(
         self,
         customerID: int,
         hubID: int,
         addressID: int,
         cart: List[OrderLine],
         voucherCode: str,
-        method: str,
-        paymentToken: str = "MOCK-OK",
-    ) -> Tuple[bool, str, Optional[int]]:
+    ) -> Tuple[bool, str, Optional[Order]]:
         if not cart:
             return False, "Your cart is empty. Please add at least one item.", None
 
-        has_capacity, alternatives = self.CheckHubCapacity(hubID)
+        has_capacity, cap_msg, _ = self.CheckHubCapacity(hubID)
         if not has_capacity:
-            alt_names = ", ".join(h.Name for h in alternatives) if alternatives else "No other hubs available"
-            return False, f"Selected hub is at max capacity. Please choose another hub: {alt_names}.", None
+            return False, cap_msg, None
 
         addresses = self.hub_dao.GetAddresses(customerID)
         addr = next((a for a in addresses if a["addressID"] == addressID), None)
         distance_km = addr["distanceKm"] if addr else 3.0
+
+        hub = self.hub_dao.GetHub(hubID)
+        if hub and distance_km > hub.MaxDeliveryKm:
+            return (
+                False,
+                f"Address is {distance_km} km away. {hub.Name} delivers up to {hub.MaxDeliveryKm} km. Please choose another hub or address.",
+                None,
+            )
 
         order = Order(
             CustomerID=customerID,
@@ -87,6 +113,22 @@ class OrderController:
                 return False, voucher_msg, None
             order.CalculateTotal()
 
+        return True, voucher_msg, order
+
+    def SubmitOrder(
+        self,
+        customerID: int,
+        hubID: int,
+        addressID: int,
+        cart: List[OrderLine],
+        voucherCode: str,
+        method: str,
+        paymentToken: str = "MOCK-OK",
+    ) -> Tuple[bool, str, Optional[int]]:
+        ok, voucher_msg, order = self.PreviewOrder(customerID, hubID, addressID, cart, voucherCode)
+        if not ok or order is None:
+            return False, voucher_msg, None
+
         if method == "Online":
             approved = self.VerifyPayment(order.TotalAmount, paymentToken)
             if not approved:
@@ -102,8 +144,11 @@ class OrderController:
         else:
             order.PaymentObj = Payment(Method="Cash", Amount=order.TotalAmount, Status="Pending")
 
-        # 6. Transition state & save to DB
-        order.ChangeStateToPendingHubConfirmation()
+        try:
+            order.ChangeStateToPendingHubConfirmation()
+        except ValueError as e:
+            return False, str(e), None
+
         order_id = self.order_dao.InsertOrder(order)
         self.order_dao.InsertStatusLog(
             OrderStatusLog(
@@ -116,7 +161,6 @@ class OrderController:
         success_msg = f"Order #{order_id} confirmed! Total: {order.TotalAmount:,.0f} VND. {voucher_msg}".strip()
         return True, success_msg, order_id
 
-    # --- UC2: Prepare an order and mark it ready ---
     def GetPendingOrders(self, hubID: int) -> List[Order]:
         return self.order_dao.GetOrdersByHubAndStatus(hubID, ["Pending Hub Confirmation", "Preparing"])
 
@@ -126,12 +170,15 @@ class OrderController:
             return False, f"Order #{orderID} not found."
 
         old_status = order.Status
-        if newStatus == "Preparing":
-            order.ChangeStateToPreparing()
-        elif newStatus == "Ready":
-            order.ChangeStateToReady()
-        else:
-            return False, f"Invalid target status: {newStatus}"
+        try:
+            if newStatus == "Preparing":
+                order.ChangeStateToPreparing()
+            elif newStatus == "Ready":
+                order.ChangeStateToReady()
+            else:
+                return False, f"Invalid target status: {newStatus}"
+        except ValueError as e:
+            return False, str(e)
 
         self.order_dao.UpdateStatusInDB(orderID, order.Status)
         self.order_dao.InsertStatusLog(
@@ -154,57 +201,23 @@ class OrderController:
             return False, "Please provide a reason for rejecting the order."
 
         old_status = order.Status
-        order.ChangeStateToRejected(reason.strip())
+        try:
+            order.ChangeStateToRejected(reason.strip())
+        except ValueError as e:
+            return False, str(e)
+
         self.order_dao.UpdateStatusInDB(orderID, order.Status)
         self.order_dao.InsertStatusLog(
             OrderStatusLog(OrderID=orderID, FromStatus=old_status, ToStatus="Rejected", Reason=reason.strip())
         )
         alert = self.notification_service.NotifyCustomer(orderID, f"Rejected ({reason.strip()}). Please modify your order.")
         return True, f"Order #{orderID} rejected. {alert}"
-    def PreviewOrder(
-        self,
-        customerID: int,
-        hubID: int,
-        addressID: int,
-        cart: List[OrderLine],
-        voucherCode: str,
-    ) -> Tuple[bool, str, Optional[Order]]:
-        if not cart:
-            return False, "Your cart is empty. Please add at least one item.", None
-
-        has_capacity, alternatives = self.CheckHubCapacity(hubID)
-        if not has_capacity:
-            alt_names = ", ".join(h.Name for h in alternatives) if alternatives else "No other hubs available"
-            return False, f"Selected hub is at max capacity. Please choose another hub: {alt_names}.", None
-
-        addresses = self.hub_dao.GetAddresses(customerID)
-        addr = next((a for a in addresses if a["addressID"] == addressID), None)
-        distance_km = addr["distanceKm"] if addr else 3.0
-
-        order = Order(
-            CustomerID=customerID,
-            HubID=hubID,
-            AddressID=addressID,
-            DistanceKm=distance_km,
-            Lines=cart,
-        )
-        order.CalculateTotal()
-
-        voucher_msg = ""
-        if voucherCode and voucherCode.strip():
-            v_ok, voucher_msg = self.ApplyVoucher(order, voucherCode)
-            if not v_ok:
-                return False, voucher_msg, None
-            order.CalculateTotal()
-
-        return True, voucher_msg, order
 
 
 class HubController:
     def __init__(self) -> None:
         self.hub_dao = HubDAO()
 
-    # --- UC3: Manage hubs and kitchen capacity ---
     def ListHubs(self) -> List[Dict]:
         hubs = self.hub_dao.GetAllHubs()
         result = []
@@ -220,14 +233,14 @@ class HubController:
     def ValidateCapacityNumber(self, input_str: str) -> Tuple[bool, int]:
         try:
             val = int(input_str)
-            return (val > 0), val
+            return (0 < val <= 1000), val
         except (ValueError, TypeError):
             return False, 0
 
     def CreateHub(self, name: str, address: str, district: str, input_str: str) -> Tuple[bool, str]:
         valid, capacity = self.ValidateCapacityNumber(input_str)
         if not valid:
-            return False, "Capacity must be a positive number."
+            return False, "Capacity must be a positive integer between 1 and 1000."
         if not name.strip() or not address.strip() or not district.strip():
             return False, "Hub name, address, and district are required."
 
@@ -238,7 +251,7 @@ class HubController:
     def UpdateCapacity(self, hubID: int, input_str: str) -> Tuple[bool, str]:
         valid, capacity = self.ValidateCapacityNumber(input_str)
         if not valid:
-            return False, "Capacity must be a positive number."
+            return False, "Capacity must be a positive integer between 1 and 1000."
         hub = self.hub_dao.GetHub(hubID)
         if not hub:
             return False, f"Hub #{hubID} not found."
@@ -251,6 +264,8 @@ class HubController:
         hub = self.hub_dao.GetHub(hubID)
         if not hub:
             return False, f"Hub #{hubID} not found."
+        if self.hub_dao.CountActiveOrders(hubID) > 0:
+            return False, f"Hub '{hub.Name}' still has active orders. Finish or reject them first."
         hub.Archive()
         self.hub_dao.ArchiveHub(hubID)
         return True, f"Hub '{hub.Name}' has been archived."
@@ -261,8 +276,6 @@ class ReportController:
         self.order_dao = OrderDAO()
         self.hub_dao = HubDAO()
         self.delivery_dao = DeliveryDAO()
-
-    # --- UC4: Produce management reports ---
     def ValidateDateRange(self, startDate: str, endDate: str) -> bool:
         if not startDate or not endDate:
             return False

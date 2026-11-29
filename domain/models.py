@@ -110,15 +110,23 @@ class Order:
         return self.TotalAmount
 
     def ChangeStateToPendingHubConfirmation(self) -> None:
+        if self.Status != "Draft":
+            raise ValueError(f"Order #{self.OrderID} is '{self.Status}' and cannot move to Pending Hub Confirmation.")
         self.Status = "Pending Hub Confirmation"
 
     def ChangeStateToPreparing(self) -> None:
+        if self.Status != "Pending Hub Confirmation":
+            raise ValueError(f"Order #{self.OrderID} is '{self.Status}', not waiting for hub confirmation.")
         self.Status = "Preparing"
 
     def ChangeStateToReady(self) -> None:
+        if self.Status != "Preparing":
+            raise ValueError(f"Order #{self.OrderID} is '{self.Status}'; it must be Preparing before marking Ready.")
         self.Status = "Ready"
 
     def ChangeStateToRejected(self, reason: str) -> None:
+        if self.Status != "Pending Hub Confirmation":
+            raise ValueError(f"Order #{self.OrderID} is '{self.Status}' and cannot be rejected.")
         self.Status = "Rejected"
 
 
