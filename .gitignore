@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 saigonbite.db
 .vscode/
+test_saigonbite.py
